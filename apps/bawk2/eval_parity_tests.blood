@@ -73,6 +73,15 @@ test "num_loop: i64 plan preserves -0.0 when adding or subtracting products and 
     )
 }
 
+test "int: truncating toward zero keeps the sign of a negative fraction" {
+    expect_awk_output(
+        r#"BEGIN { y = int(-0.5); printf "%g %.6f\n", y, atan2(y, -1); printf "%g %.6f\n", -0.0, atan2(-0.0, -1) }"#,
+        "", "-0 -3.141593\n-0 -3.141593\n",
+    )
+    expect_awk_output(r#"BEGIN { printf "%g %g %g %g\n", int(0.5), int(-0.0), int(-2.7), int(2.7) }"#, "", "0 -0 -2 2\n")
+    expect_awk_output(r#"BEGIN { print (int(-0.5) == 0) }"#, "", "1\n")
+}
+
 test "getline: cmd | getline lval evaluates cmd before target lvalue" {
     expect_awk_output(
         r#"function f() { log_s = log_s "C"; return "echo hi" }
