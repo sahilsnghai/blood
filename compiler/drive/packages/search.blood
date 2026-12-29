@@ -41,9 +41,24 @@ priv fn pkg_search_tokens(query: str) -> Vec<str> {
     out
 }
 
-/// Returns a match rank (lower is better) when every token appears in `entry`'s name, category, or
-/// summary: exact name (0) < name prefix (1) < all tokens in name (2) < some token in name (3) <
-/// summary/category only (4).
+/// Reports whether `tok` occurs in `lower` (the ASCII-lowercased `text`) at the start of a word:
+/// at offset 0, after a byte that is not an ASCII letter or digit, or at a lower-to-upper case
+/// change in `text` (so `sql` finds "PostgreSQL" but `aws` does not find "draws").
+priv fn pkg_search_word_match(text: str, lower: str, tok: str) -> bool {
+    let from = 0u64
+    loop {
+        let at = std.text.find_from(lower, tok, from) ?? return false
+        if at == 0u64 { return true }
+        let prev = std.text.byte(text, at - 1u64)
+        if !std.text.is_ascii_alnum(prev) { return true }
+        if std.text.is_ascii_lower(prev) && std.text.is_ascii_upper(std.text.byte(text, at)) { return true }
+        from = at + 1u64
+    }
+}
+
+/// Returns a match rank (lower is better) when every token appears anywhere in `entry`'s name or at
+/// a word start in its category or summary: exact name (0) < name prefix (1) < all tokens in name
+/// (2) < some token in name (3) < summary/category only (4).
 priv fn pkg_search_rank(entry: PkgCatalogEntry, tokens: [str], joined: str) -> Option<u8> {
     let name_l = std.text.ascii_lower_str(entry.name)
     let cat_l = std.text.ascii_lower_str(entry.category)
@@ -55,7 +70,9 @@ priv fn pkg_search_rank(entry: PkgCatalogEntry, tokens: [str], joined: str) -> O
             any_in_name = true
         } else {
             all_in_name = false
-            if !cat_l.contains(tok) && !sum_l.contains(tok) { return .None }
+            if !pkg_search_word_match(entry.category, cat_l, tok) && !pkg_search_word_match(entry.summary, sum_l, tok) {
+                return .None
+            }
         }
     }
     if name_l == joined { return .Some(0u8) }

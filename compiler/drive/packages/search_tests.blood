@@ -105,6 +105,22 @@ test "pkg search runs offline without a workspace, ranks matches, and formats te
         assert pkg_search_rank(probe, ["sql", "driver"], "sql driver") is .Some(3u8)
         assert pkg_search_rank(probe, ["data", "driver"], "data driver") is .Some(4u8)
 
+        // Summary and category tokens match only at a word start (or a lower-to-upper case change);
+        // names still match anywhere.
+        assert pkg_search_word_match("parses SVG and draws it", "parses svg and draws it", "draws")
+        assert !pkg_search_word_match("parses SVG and draws it", "parses svg and draws it", "aws")
+        assert !pkg_search_word_match("windows and browsers", "windows and browsers", "ws")
+        assert pkg_search_word_match("a PostgreSQL client", "a postgresql client", "sql")
+        assert pkg_search_word_match("from `.env` (dotenv)", "from `.env` (dotenv)", "dotenv")
+        assert pkg_search_word_match("HTTP/2 and WebSockets", "http/2 and websockets", "sockets")
+        assert !pkg_search_word_match("HTTP/2 and WebSockets", "http/2 and websockets", "ockets")
+        assert pkg_search_rank(probe, ["river"], "river") is .None
+        assert pkg_search_rank(probe, ["ata"], "ata") is .None
+        assert pkg_search_rank(probe, ["l.p"], "l.p") is .Some(2u8)
+        assert exec_pkg_search("aws", .Compact).text.starts_with("no first-party packages match 'aws'")
+        assert exec_pkg_search("ws", .Compact).text.starts_with("no first-party packages match 'ws'")
+        assert pkg_search_names(exec_pkg_search("websockets", .Compact).text) == ["http"]
+
         // Caps and FFI display: bare `add` command (no pre-baked --caps or --allow-ffi).
         let cfg = exec_pkg_search("dotenv", .Json)
         assert cfg.code == 0u8
